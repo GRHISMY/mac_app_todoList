@@ -8,11 +8,31 @@
 import SwiftUI
 
 struct ContentView: View {
+    @EnvironmentObject var todoStore: TodoStore
+    @EnvironmentObject var statusBarController: StatusBarController
+
     var body: some View {
-        DraggableTodoListDemo()
+        VStack(spacing: 0) {
+            // 进度条区域
+            ProgressBarView()
+                .padding()
+
+            Divider()
+
+            // 主要内容区域
+            TodoListView()
+        }
+        .background(Color(NSColor.windowBackgroundColor))
+        .frame(minWidth: 500, minHeight: 600)
+        .onAppear {
+            // 应用启动时的初始化
+            statusBarController.updateProgress()
+        }
     }
 }
 
 #Preview {
     ContentView()
+        .environmentObject(TodoStore())
+        .environmentObject(StatusBarController(todoStore: TodoStore()))
 }
