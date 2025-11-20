@@ -274,46 +274,67 @@ struct TodoListView: View {
     }
     
     private func handleDragEnded() {
-        guard let dragging = draggingItem else {
+        guard let dragging = draggingItem,
+              var targetIndex = insertionIndex else {
             resetDragState()
             return
         }
-        
-        let currentTodos = todoStore.filteredTodos
-        guard let currentIndex = currentTodos.firstIndex(where: { $0.id == dragging.id }),
-              let targetIndex = insertionIndex else {
-            resetDragState()
-            return
-        }
-        
-        if currentIndex == targetIndex || (currentIndex + 1 == targetIndex) {
-            resetDragState()
-            return
-        }
-        
-        // 在完整的 todos 数组中重新排序
+
+        // 获取当前在完整数组中的位置
         guard let fullCurrentIndex = todoStore.todos.firstIndex(where: { $0.id == dragging.id }) else {
             resetDragState()
             return
         }
-        
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-            let todo = todoStore.todos.remove(at: fullCurrentIndex)
-            
-            // 计算在完整数组中的插入位置
-            let adjustedTargetIndex = targetIndex > currentIndex ? targetIndex - 1 : targetIndex
-            var fullTargetIndex = 0
-            
-            if adjustedTargetIndex == 0 {
-                fullTargetIndex = 0
-            } else if adjustedTargetIndex >= currentTodos.count {
-                fullTargetIndex = todoStore.todos.count
+
+        // 获取拖拽元素在过滤数组中的当前位置
+        // 由于calculateInsertionIndex是基于包含拖拽元素的filteredTodos计算的，
+        // 如果targetIndex > currentIndex，需要减1来得到正确的插入位置
+        if let currentIndexInFiltered = todoStore.filteredTodos.firstIndex(where: { $0.id == dragging.id }),
+           targetIndex > currentIndexInFiltered {
+            targetIndex -= 1
+        }
+
+        // 获取当前过滤后的todos（不包括正在拖拽的项目）
+        let currentFilteredTodos = todoStore.filteredTodos.filter { $0.id != dragging.id }
+
+        // 计算在完整数组中的目标插入位置
+        var fullTargetIndex: Int
+
+        if targetIndex == 0 {
+            // 插入到列表开头
+            fullTargetIndex = 0
+        } else if targetIndex >= currentFilteredTodos.count {
+            // 插入到列表末尾
+            fullTargetIndex = todoStore.todos.count - 1  // -1 因为我们还没有移除当前项目
+        } else {
+            // 插入到指定位置之后
+            let beforeTargetTodo = currentFilteredTodos[targetIndex - 1]
+            if let beforeTargetIndex = todoStore.todos.firstIndex(where: { $0.id == beforeTargetTodo.id }) {
+                fullTargetIndex = beforeTargetIndex + 1
             } else {
-                let targetTodo = currentTodos[adjustedTargetIndex]
-                fullTargetIndex = todoStore.todos.firstIndex(where: { $0.id == targetTodo.id }) ?? todoStore.todos.count
+                fullTargetIndex = todoStore.todos.count - 1
             }
-            
-            todoStore.todos.insert(todo, at: fullTargetIndex)
+        }
+
+        // 如果目标位置就是当前位置，不需要移动
+        if fullCurrentIndex == fullTargetIndex ||
+           (fullCurrentIndex < fullTargetIndex && fullCurrentIndex == fullTargetIndex - 1) {
+            resetDragState()
+            return
+        }
+
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            // 从完整数组中移除项目
+            let todo = todoStore.todos.remove(at: fullCurrentIndex)
+
+            // 调整目标索引：如果移除的项目在目标位置之前，目标位置需要减1
+            let adjustedTargetIndex = fullCurrentIndex < fullTargetIndex ? fullTargetIndex - 1 : fullTargetIndex
+
+            // 确保索引在有效范围内
+            let finalTargetIndex = max(0, min(adjustedTargetIndex, todoStore.todos.count))
+
+            // 插入到新位置
+            todoStore.todos.insert(todo, at: finalTargetIndex)
         }
         
         resetDragState()
