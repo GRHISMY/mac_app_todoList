@@ -305,7 +305,7 @@ struct TodoListView: View {
             fullTargetIndex = 0
         } else if targetIndex >= currentFilteredTodos.count {
             // 插入到列表末尾
-            fullTargetIndex = todoStore.todos.count - 1  // -1 因为我们还没有移除当前项目
+            fullTargetIndex = todoStore.todos.count
         } else {
             // 插入到指定位置之后
             let beforeTargetTodo = currentFilteredTodos[targetIndex - 1]

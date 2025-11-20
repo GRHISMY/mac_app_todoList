@@ -13,14 +13,15 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 进度条区域
-            ProgressBarView()
-                .padding()
-
+            
             Divider()
 
             // 主要内容区域
             TodoListView()
+            
+            // 进度条区域
+            ProgressBarView()
+                .padding()
         }
         .background(Color(NSColor.windowBackgroundColor))
         .frame(minWidth: 500, minHeight: 600)
