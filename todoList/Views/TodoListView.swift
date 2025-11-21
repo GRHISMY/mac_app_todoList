@@ -100,26 +100,49 @@ struct TodoListView: View {
     
     // MARK: - 筛选器视图
     private var filterView: some View {
-        HStack {
-            Text("显示：")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            
-            Picker("筛选", selection: $todoStore.filter) {
-                ForEach(TodoStore.TaskFilter.allCases, id: \.self) { filter in
-                    Text(filter.rawValue).tag(filter)
+        VStack(spacing: 8) {
+            HStack {
+                Text("显示：")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+
+                Picker("筛选", selection: $todoStore.filter) {
+                    ForEach(TodoStore.TaskFilter.allCases, id: \.self) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
                 }
+                .pickerStyle(SegmentedPickerStyle())
+
+                Spacer()
+
+                Text("\(todoStore.completedCount)/\(todoStore.totalCount) 已完成")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
-            .pickerStyle(SegmentedPickerStyle())
-            
-            Spacer()
-            
-            Text("\(todoStore.completedCount)/\(todoStore.totalCount) 已完成")
-                .font(.caption)
-                .foregroundColor(.secondary)
+
+            // 仅在"已完成"筛选项显示排序切换
+            if todoStore.filter == .completed {
+                HStack {
+                    Text("排序：")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+
+                    Picker("排序方式", selection: $todoStore.sortOption) {
+                        ForEach(TodoStore.SortOption.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .frame(maxWidth: 200)
+
+                    Spacer()
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
+        .animation(.easeInOut(duration: 0.2), value: todoStore.filter)
     }
     
     // MARK: - 任务列表视图
@@ -413,22 +436,41 @@ struct TodoRowView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            // 任务标题（可编辑）
-            if isEditing {
-                TextField("任务标题", text: $editingText)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .font(.system(size: 15))
-                    .onSubmit {
-                        onEndEditing(todo)
+            // 任务标题和日期（可编辑）
+            VStack(alignment: .leading, spacing: 4) {
+                if isEditing {
+                    TextField("任务标题", text: $editingText)
+                        .textFieldStyle(PlainTextFieldStyle())
+                        .font(.system(size: 15))
+                        .onSubmit {
+                            onEndEditing(todo)
+                        }
+                } else {
+                    Text(todo.title)
+                        .font(.system(size: 15))
+                        .foregroundColor(todo.isCompleted ? .secondary : .primary)
+                        .strikethrough(todo.isCompleted)
+                        .onTapGesture(count: 2) {
+                            onEdit(todo)
+                        }
+
+                    // 仅在已完成任务且非编辑模式下显示日期
+                    if todo.isCompleted && !isEditing {
+                        HStack(spacing: 12) {
+                            if let createdDate = todo.formattedCreatedDate() {
+                                Text("创建: \(createdDate)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+
+                            if let completedDate = todo.formattedCompletedDate() {
+                                Text("完成: \(completedDate)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
                     }
-            } else {
-                Text(todo.title)
-                    .font(.system(size: 15))
-                    .foregroundColor(todo.isCompleted ? .secondary : .primary)
-                    .strikethrough(todo.isCompleted)
-                    .onTapGesture(count: 2) {
-                        onEdit(todo)
-                    }
+                }
             }
             
             Spacer()

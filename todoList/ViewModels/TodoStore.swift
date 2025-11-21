@@ -12,18 +12,27 @@ import SwiftUI
 class TodoStore: ObservableObject {
     @Published var todos: [TodoItem] = []
     @Published var filter: TaskFilter = .all
-    
+    @Published var sortOption: SortOption = .completedDate
+
     private var cancellables = Set<AnyCancellable>()
     private let userDefaultsKey = "SavedTodos"
-    
+    private let sortOptionKey = "SortOption"
+
     // 任务筛选类型
     enum TaskFilter: String, CaseIterable {
         case all = "全部"
         case pending = "未完成"
         case completed = "已完成"
     }
+
+    // 排序选项
+    enum SortOption: String, Codable, CaseIterable {
+        case createdDate = "创建日期"
+        case completedDate = "完成日期"
+    }
     
     init() {
+        loadSortOption()
         loadTodos()
         setupAutoSave()
     }
@@ -34,6 +43,7 @@ class TodoStore: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: userDefaultsKey) {
             do {
                 let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
                 todos = try decoder.decode([TodoItem].self, from: data)
             } catch {
                 print("加载待办事项失败：\(error)")
@@ -43,15 +53,27 @@ class TodoStore: ObservableObject {
             todos = createDefaultTodos()
         }
     }
+
+    private func loadSortOption() {
+        if let rawValue = UserDefaults.standard.string(forKey: sortOptionKey),
+           let option = SortOption(rawValue: rawValue) {
+            sortOption = option
+        }
+    }
     
     private func saveTodos() {
         do {
             let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(todos)
             UserDefaults.standard.set(data, forKey: userDefaultsKey)
         } catch {
             print("保存待办事项失败：\(error)")
         }
+    }
+
+    private func saveSortOption() {
+        UserDefaults.standard.set(sortOption.rawValue, forKey: sortOptionKey)
     }
     
     private func setupAutoSave() {
@@ -60,6 +82,13 @@ class TodoStore: ObservableObject {
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 self?.saveTodos()
+            }
+            .store(in: &cancellables)
+
+        // 监听排序选项变化
+        $sortOption
+            .sink { [weak self] _ in
+                self?.saveSortOption()
             }
             .store(in: &cancellables)
     }
@@ -104,10 +133,15 @@ class TodoStore: ObservableObject {
         withAnimation(.spring()) {
             todos[index].isCompleted.toggle()
             
-            // 如果任务完成，移动到列表底部
+            // 管理完成日期
             if todos[index].isCompleted {
+                // 标记为已完成时，设置完成日期
+                todos[index].completedAt = Date()
                 let completedTodo = todos.remove(at: index)
                 todos.append(completedTodo)
+            } else {
+                // 取消完成时，清除完成日期
+                todos[index].completedAt = nil
             }
         }
     }
@@ -128,14 +162,29 @@ class TodoStore: ObservableObject {
     // MARK: - 计算属性
     
     var filteredTodos: [TodoItem] {
+        let filtered: [TodoItem]
+
         switch filter {
         case .all:
-            return todos
+            filtered = todos
         case .pending:
-            return todos.filter { !$0.isCompleted }
+            filtered = todos.filter { !$0.isCompleted }
         case .completed:
-            return todos.filter { $0.isCompleted }
+            filtered = todos.filter { $0.isCompleted }
         }
+
+        // 仅在"已完成"筛选项应用排序
+        if filter == .completed {
+            switch sortOption {
+            case .createdDate:
+                return filtered.sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
+            case .completedDate:
+                return filtered.sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+            }
+        }
+
+        // "全部"和"未完成"保持手动拖拽顺序
+        return filtered
     }
     
     var completionProgress: Double {

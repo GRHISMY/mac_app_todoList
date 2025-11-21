@@ -142,7 +142,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "277"
             endingLineNumber = "277"
-            landmarkName = "handleDragEnded()"
+            landmarkName = "calculateInsertionIndex(at:)"
             landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
