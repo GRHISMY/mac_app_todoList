@@ -51,7 +51,8 @@ struct TodoListView: View {
                     .allowsHitTesting(false)
                 }
             }
-            
+            .coordinateSpace(name: "dragContainer")
+
             Spacer()
         }
         .background(Color(NSColor.windowBackgroundColor))
@@ -151,12 +152,12 @@ struct TodoListView: View {
                                 GeometryReader { geo in
                                     Color.clear.preference(
                                         key: PositionPreferenceKey.self,
-                                        value: [todo.id: geo.frame(in: .global)]
+                                        value: [todo.id: geo.frame(in: .named("dragContainer"))]
                                     )
                                 }
                             )
                             .simultaneousGesture(
-                                DragGesture(minimumDistance: 5, coordinateSpace: .global)
+                                DragGesture(minimumDistance: 5, coordinateSpace: .named("dragContainer"))
                                     .onChanged { value in
                                         handleDragChanged(todo: todo, value: value)
                                     }
