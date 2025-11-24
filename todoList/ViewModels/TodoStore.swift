@@ -117,13 +117,18 @@ class TodoStore: ObservableObject {
     
     func deleteTodo(at offsets: IndexSet) {
         withAnimation(.spring()) {
-            todos.remove(atOffsets: offsets)
+            for index in offsets {
+                todos[index].isDeleted = true
+                todos[index].deletedAt = Date()
+            }
         }
     }
-    
+
     func deleteTodo(todo: TodoItem) {
+        guard let index = todos.firstIndex(where: { $0.id == todo.id }) else { return }
         withAnimation(.spring()) {
-            todos.removeAll { $0.id == todo.id }
+            todos[index].isDeleted = true
+            todos[index].deletedAt = Date()
         }
     }
     
@@ -155,7 +160,12 @@ class TodoStore: ObservableObject {
     
     func clearCompletedTodos() {
         withAnimation(.spring()) {
-            todos.removeAll { $0.isCompleted }
+            for index in todos.indices {
+                if todos[index].isCompleted {
+                    todos[index].isDeleted = true
+                    todos[index].deletedAt = Date()
+                }
+            }
         }
     }
     
@@ -166,10 +176,13 @@ class TodoStore: ObservableObject {
 
         switch filter {
         case .all:
-            filtered = todos
+            // "全部"筛选：只显示未删除的任务
+            filtered = todos.filter { !$0.isDeleted }
         case .pending:
-            filtered = todos.filter { !$0.isCompleted }
+            // "未完成"筛选：只显示未完成且未删除的任务
+            filtered = todos.filter { !$0.isCompleted && !$0.isDeleted }
         case .completed:
+            // "已完成"筛选：显示所有已完成的任务（包括已删除的）
             filtered = todos.filter { $0.isCompleted }
         }
 
@@ -188,16 +201,17 @@ class TodoStore: ObservableObject {
     }
     
     var completionProgress: Double {
-        guard !todos.isEmpty else { return 0.0 }
-        let completedCount = todos.filter { $0.isCompleted }.count
-        return Double(completedCount) / Double(todos.count)
+        let activeTodos = todos.filter { !$0.isDeleted }
+        guard !activeTodos.isEmpty else { return 0.0 }
+        let completedCount = activeTodos.filter { $0.isCompleted }.count
+        return Double(completedCount) / Double(activeTodos.count)
     }
-    
+
     var completedCount: Int {
-        todos.filter { $0.isCompleted }.count
+        todos.filter { $0.isCompleted && !$0.isDeleted }.count
     }
-    
+
     var totalCount: Int {
-        todos.count
+        todos.filter { !$0.isDeleted }.count
     }
 }

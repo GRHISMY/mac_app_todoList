@@ -100,49 +100,92 @@ struct TodoListView: View {
     
     // MARK: - 筛选器视图
     private var filterView: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("显示：")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Picker("筛选", selection: $todoStore.filter) {
-                    ForEach(TodoStore.TaskFilter.allCases, id: \.self) { filter in
-                        Text(filter.rawValue).tag(filter)
-                    }
+        VStack(spacing: 12) {
+            // 主筛选器
+            HStack(spacing: 0) {
+                ForEach(TodoStore.TaskFilter.allCases, id: \.self) { filter in
+                    FilterButton(
+                        title: filter.rawValue,
+                        icon: iconForFilter(filter),
+                        isSelected: todoStore.filter == filter,
+                        action: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                todoStore.filter = filter
+                            }
+                        }
+                    )
                 }
-                .pickerStyle(SegmentedPickerStyle())
 
                 Spacer()
 
-                Text("\(todoStore.completedCount)/\(todoStore.totalCount) 已完成")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                // 统计信息
+                HStack(spacing: 4) {
+                    Text("\(todoStore.completedCount)")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.green)
+                    Text("/")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    Text("\(todoStore.totalCount)")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.primary)
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundColor(.green.opacity(0.7))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.green.opacity(0.1))
+                )
             }
 
             // 仅在"已完成"筛选项显示排序切换
             if todoStore.filter == .completed {
-                HStack {
-                    Text("排序：")
-                        .font(.subheadline)
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 12))
                         .foregroundColor(.secondary)
 
-                    Picker("排序方式", selection: $todoStore.sortOption) {
-                        ForEach(TodoStore.SortOption.allCases, id: \.self) { option in
-                            Text(option.rawValue).tag(option)
-                        }
+                    Text("排序：")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+
+                    ForEach(TodoStore.SortOption.allCases, id: \.self) { option in
+                        SortButton(
+                            title: option.rawValue,
+                            isSelected: todoStore.sortOption == option,
+                            action: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                    todoStore.sortOption = option
+                                }
+                            }
+                        )
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .frame(maxWidth: 200)
 
                     Spacer()
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(NSColor.controlBackgroundColor))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
         .padding(.horizontal)
-        .padding(.vertical, 8)
-        .animation(.easeInOut(duration: 0.2), value: todoStore.filter)
+        .animation(.easeInOut(duration: 0.25), value: todoStore.filter)
+    }
+
+    private func iconForFilter(_ filter: TodoStore.TaskFilter) -> String {
+        switch filter {
+        case .all: return "list.bullet"
+        case .pending: return "circle"
+        case .completed: return "checkmark.circle.fill"
+        }
     }
     
     // MARK: - 任务列表视图
@@ -411,6 +454,63 @@ struct TodoListView: View {
     }
 }
 
+// MARK: - 筛选按钮组件
+struct FilterButton: View {
+    let title: String
+    let icon: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                Text(title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+            }
+            .foregroundColor(isSelected ? .white : .secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(isSelected ? Color.accentColor : Color.gray.opacity(0.12))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isSelected ? Color.clear : Color.gray.opacity(0.2), lineWidth: 1)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// MARK: - 排序按钮组件
+struct SortButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .foregroundColor(isSelected ? .accentColor : .secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(isSelected ? Color.accentColor.opacity(0.3) : Color.gray.opacity(0.2), lineWidth: 1)
+                )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
 // MARK: - 任务行视图
 struct TodoRowView: View {
     let todo: TodoItem
@@ -460,13 +560,19 @@ struct TodoRowView: View {
                             if let createdDate = todo.formattedCreatedDate() {
                                 Text("创建: \(createdDate)")
                                     .font(.caption2)
-                                    .foregroundColor(.secondary)
+                                    .foregroundColor(todo.isDeleted ? Color.gray.opacity(0.5) : .secondary)
                             }
 
                             if let completedDate = todo.formattedCompletedDate() {
                                 Text("完成: \(completedDate)")
                                     .font(.caption2)
-                                    .foregroundColor(.secondary)
+                                    .foregroundColor(todo.isDeleted ? Color.gray.opacity(0.5) : .secondary)
+                            }
+
+                            if todo.isDeleted, let deletedDate = todo.formattedDeletedDate() {
+                                Text("删除: \(deletedDate)")
+                                    .font(.caption2)
+                                    .foregroundColor(.red.opacity(0.7))
                             }
                         }
                     }
@@ -475,9 +581,21 @@ struct TodoRowView: View {
             
             Spacer()
             
-            // 操作按钮
+            // 操作按钮和已删除标签
             HStack(spacing: 8) {
-                if isEditing {
+                if todo.isDeleted {
+                    // 已删除标签
+                    Text("已删除")
+                        .font(.caption2)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(Color.red.opacity(0.7))
+                        )
+                } else if isEditing {
                     Button("完成") {
                         onEndEditing(todo)
                     }
@@ -490,7 +608,7 @@ struct TodoRowView: View {
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(PlainButtonStyle())
-                    
+
                     Button(action: { onDelete(todo) }) {
                         Image(systemName: "trash")
                             .font(.caption)
@@ -504,12 +622,13 @@ struct TodoRowView: View {
         .padding(.vertical, 14)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(todo.isDeleted ? Color.gray.opacity(0.1) : Color(nsColor: .controlBackgroundColor))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                .stroke(todo.isDeleted ? Color.gray.opacity(0.3) : Color.gray.opacity(0.2), lineWidth: 1)
         )
+        .opacity(todo.isDeleted ? 0.6 : 1.0)
     }
 }
 
