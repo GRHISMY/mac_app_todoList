@@ -16,27 +16,58 @@ class StatusBarController: ObservableObject {
     
     @Published var isMainWindowVisible = false
     
+    // MARK: - 动画相关属性
+    private var currentProgress: Double = 0.0  // 当前显示的进度
+    private var targetProgress: Double = 0.0   // 目标进度
+    private var animationTimer: Timer?         // 动画定时器
+    private var animationStartTime: Date?      // 动画开始时间
+    private var animationStartProgress: Double = 0.0  // 动画开始时的进度
+    private let animationDuration: TimeInterval = 0.5  // 动画持续时间
+
     init(todoStore: TodoStore) {
         self.todoStore = todoStore
+        // 初始化进度值
+        self.currentProgress = todoStore.completionProgress
+        self.targetProgress = todoStore.completionProgress
         setupStatusBar()
         setupWindowObservers()
     }
     
     deinit {
+        // 清理动画定时器
+        animationTimer?.invalidate()
+        animationTimer = nil
+
         statusItem = nil
         NotificationCenter.default.removeObserver(self)
     }
     
     // MARK: - 状态栏设置
     
-    private func setupStatusBar() {
-        // 创建状态栏项
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    func setupStatusBar() {
+        // 首先设置应用为状态栏应用（隐藏Dock图标）
+        NSApp.setActivationPolicy(.accessory)
+
+        // 创建状态栏项，使用固定长度以确保图标正确显示
+        statusItem = NSStatusBar.system.statusItem(withLength: 22)
+
+        guard let statusItem = statusItem else {
+            print("❌ StatusBarController: 无法创建状态栏项")
+            return
+        }
+
+        print("✅ StatusBarController: 状态栏项创建成功")
         
-        guard let statusItem = statusItem else { return }
-        
-        // 设置初始图标
-        updateStatusBarIcon()
+        // 设置初始图标 - 强制更新
+        print("🔄 StatusBarController: 开始设置初始图标")
+        let initialProgress = todoStore.completionProgress
+        print("📊 StatusBarController: 初始进度: \(Int(initialProgress * 100))%")
+        currentProgress = initialProgress
+        targetProgress = initialProgress
+        updateIconWithCurrentProgress()
+
+        // 设置进度监听
+        setupProgressObserver()
         
         // 创建菜单
         let menu = NSMenu()
@@ -76,6 +107,9 @@ class StatusBarController: ObservableObject {
         if let button = statusItem.button {
             button.action = #selector(statusBarButtonClicked(_:))
             button.target = self
+            print("✅ StatusBarController: 状态栏按钮配置成功")
+        } else {
+            print("❌ StatusBarController: 无法获取状态栏按钮")
         }
         
         // 监听任务变化以更新图标
@@ -170,29 +204,109 @@ class StatusBarController: ObservableObject {
             self?.updateMenuTitle()
         }
         
-        // 手动监听 TodoStore 的变化（使用 KVO 或 Combine）
-        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        // 手动监听 TodoStore 的变化（使用 KVO 或 Combine）- 优化更新频率
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             self?.updateStatusBarIcon()
             self?.updateMenuTitle()
         }
     }
     
     private func updateStatusBarIcon() {
-        guard let statusItem = statusItem else { return }
-        
-        let progress = todoStore.completionProgress
-        let image = createProgressIcon(progress: progress)
-        
-        DispatchQueue.main.async {
-            statusItem.button?.image = image
+        guard let statusItem = statusItem else {
+            print("❌ StatusBarController: 状态栏项不存在，无法更新图标")
+            return
         }
+
+        let newTargetProgress = todoStore.completionProgress
+
+        // 如果目标进度发生变化，启动动画
+        if abs(newTargetProgress - targetProgress) > 0.001 {
+            print("🎬 StatusBarController: 开始进度动画，从 \(Int(currentProgress * 100))% 到 \(Int(newTargetProgress * 100))%")
+            startProgressAnimation(to: newTargetProgress)
+        }
+    }
+
+    private func startProgressAnimation(to newProgress: Double) {
+        // 停止之前的动画
+        animationTimer?.invalidate()
+
+        // 设置动画参数
+        animationStartTime = Date()
+        animationStartProgress = currentProgress
+        targetProgress = newProgress
+
+        // 创建动画定时器，更高频率更新以获得更平滑的动画
+        animationTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            self?.updateAnimationFrame()
+        }
+    }
+
+    private func updateAnimationFrame() {
+        guard let startTime = animationStartTime else {
+            animationTimer?.invalidate()
+            return
+        }
+
+        let elapsed = Date().timeIntervalSince(startTime)
+        let progress = min(elapsed / animationDuration, 1.0)
+
+        // 使用缓入缓出动画曲线
+        let easedProgress = easeInOut(progress)
+
+        // 计算当前应该显示的进度
+        currentProgress = animationStartProgress + (targetProgress - animationStartProgress) * easedProgress
+
+        // 更新图标
+        updateIconWithCurrentProgress()
+
+        // 动画完成时停止定时器
+        if progress >= 1.0 {
+            currentProgress = targetProgress
+            animationTimer?.invalidate()
+            animationTimer = nil
+            print("✅ StatusBarController: 进度动画完成，当前进度: \(Int(currentProgress * 100))%")
+        }
+    }
+
+    private func updateIconWithCurrentProgress() {
+        print("🎨 StatusBarController: updateIconWithCurrentProgress 被调用，进度: \(Int(currentProgress * 100))%")
+
+        guard let statusItem = statusItem else {
+            print("❌ StatusBarController: statusItem 为空")
+            return
+        }
+
+        print("🖼️ StatusBarController: 开始创建进度图标")
+        let image = createProgressIcon(progress: currentProgress)
+        print("🖼️ StatusBarController: 图标创建完成，尺寸: \(image.size)")
+
+        DispatchQueue.main.async {
+            if let button = statusItem.button {
+                button.image = image
+                print("✅ StatusBarController: 图标已设置到状态栏按钮")
+            } else {
+                print("❌ StatusBarController: 无法获取状态栏按钮")
+            }
+        }
+    }
+
+    // 缓入缓出动画函数
+    private func easeInOut(_ t: Double) -> Double {
+        return t * t * (3.0 - 2.0 * t)
     }
     
     private func createProgressIcon(progress: Double) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size)
         
-        image.lockFocus()
+        // 确保图像创建成功
+        guard image.isValid else {
+            print("❌ StatusBarController: 无法创建有效的NSImage")
+            return NSImage() // 返回空图像作为备选
+        }
+
+        // 锁定焦点进行绘制
+        image.lockFocusFlipped(false)
         
         // 清除背景
         NSColor.clear.setFill()
@@ -202,7 +316,7 @@ class StatusBarController: ObservableObject {
         let center = NSPoint(x: rect.midX, y: rect.midY)
         let radius: CGFloat = 7
         
-        // 绘制背景圆环
+        // 绘制背景圆环 - 优化颜色和可见性
         let backgroundPath = NSBezierPath()
         backgroundPath.appendArc(
             withCenter: center,
@@ -211,10 +325,20 @@ class StatusBarController: ObservableObject {
             endAngle: 360
         )
         backgroundPath.lineWidth = 2.0
-        NSColor.gray.withAlphaComponent(0.3).setStroke()
+
+        // 根据系统外观模式选择更清晰的背景色
+        let backgroundColor: NSColor
+        if NSApp.effectiveAppearance.name == .darkAqua {
+            // 深色模式：使用较亮的白色，提高透明度
+            backgroundColor = NSColor.white.withAlphaComponent(0.4)
+        } else {
+            // 浅色模式：使用较深的灰色，提高透明度
+            backgroundColor = NSColor.darkGray.withAlphaComponent(0.8)
+        }
+        backgroundColor.setStroke()
         backgroundPath.stroke()
-        
-        // 绘制进度圆环
+
+        // 绘制进度圆环或占位圆环
         if progress > 0 {
             let progressPath = NSBezierPath()
             let startAngle: CGFloat = 90 // 从顶部开始
@@ -244,6 +368,30 @@ class StatusBarController: ObservableObject {
             
             progressColor.setStroke()
             progressPath.stroke()
+        } else {
+            // 当进度为0时，绘制一个明显的占位圆环
+            let placeholderPath = NSBezierPath()
+            placeholderPath.appendArc(
+                withCenter: center,
+                radius: radius,
+                startAngle: 90,
+                endAngle: 85, // 只绘制一小段弧线作为占位符
+                clockwise: true
+            )
+            placeholderPath.lineWidth = 3.0  // 增加线宽，更明显
+
+            // 使用更明显的颜色作为占位符
+            let placeholderColor: NSColor
+            if NSApp.effectiveAppearance.name == .darkAqua {
+                // 深色模式：使用更亮的颜色
+                placeholderColor = NSColor.systemBlue.withAlphaComponent(0.7)
+            } else {
+                // 浅色模式：使用更深的颜色
+                placeholderColor = NSColor.systemBlue.withAlphaComponent(0.8)
+            }
+            placeholderColor.setStroke()
+            placeholderPath.stroke()
+            print("🔵 StatusBarController: 绘制了蓝色占位圆环 (0%进度)")
         }
         
         // 如果进度为100%，在中心添加完成标记
